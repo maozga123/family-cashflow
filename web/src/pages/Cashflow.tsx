@@ -3,26 +3,21 @@ import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { api, qs, type CycleSummary, type Forecast, type IncomeExpectation, type InstallmentPlan, type MonthIncome, type SavingsCapacity, type TightMonthPlan } from '../api';
 import { useFilters, useLookups } from '../state';
-import { day, monthName, SCHEDULED_KIND_LABELS } from '../format';
-import { BarChart3, Banknote, CalendarRange, Layers, Settings2, TrendingUp, TriangleAlert, Users } from 'lucide-react';
-import { ErrorBox, Loading, MemberBadge, Money, PageHeader, SectionTitle, Segmented } from '../components/ui';
+import { accountLabelWithLast4, day, monthName, SCHEDULED_KIND_LABELS } from '../format';
+import { BarChart3, Banknote, CalendarRange, Layers, Settings2, TrendingUp, TriangleAlert } from 'lucide-react';
+import { ErrorBox, Loading, Money, PageHeader, SectionTitle, Segmented } from '../components/ui';
 import { CashflowBars, Columns, ForecastChart } from '../components/charts';
-import { accountIcon, MemberAvatar } from '@/lib/visuals';
+import { accountIcon } from '@/lib/visuals';
 import { DayDetails } from '../components/DayDetails';
 
 const shortMonth = (key: string) => new Intl.DateTimeFormat('he-IL', { month: 'short' }).format(new Date(`${key}-01T12:00:00`));
 
 export default function Cashflow() {
-  const { params, filters } = useFilters();
-  const { accountName, meta } = useLookups();
+  const { params } = useFilters();
+  const { accountName } = useLookups();
   const [accountTab, setAccountTab] = useState('total');
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
-  const [memberTab, setMemberTab] = useState<'all' | number>('all');
-  const SHARED_MEMBER = 3;
-  // whose item is it: the scheduled item's member, else the owner of the account it hits
-  const memberOf = (e: { memberId: number | null; accountId: string }) =>
-    e.memberId ?? meta?.accounts.find(a => a.id === e.accountId)?.ownerMemberId ?? SHARED_MEMBER;
-  const forecastQ = useQuery({ queryKey: ['forecast', filters.memberId], queryFn: () => api.get<Forecast>(`/forecast${qs({ member: filters.memberId })}`) });
+  const forecastQ = useQuery({ queryKey: ['forecast'], queryFn: () => api.get<Forecast>('/forecast') });
   const historyQ = useQuery({ queryKey: ['cashflow', params], queryFn: () => api.get<CycleSummary[]>(`/cashflow${qs({ ...params, cycles: 7 })}`) });
   const planningQ = useQuery({ queryKey: ['planning', params], queryFn: () =>
     api.get<{ capacity: SavingsCapacity; tight: TightMonthPlan; income: IncomeExpectation; monthIncome: MonthIncome }>(`/planning${qs(params)}`) });
@@ -50,17 +45,7 @@ export default function Cashflow() {
       .filter(e => accountTab === 'total' || e.accountId === accountTab);
   }, [f, accountTab]);
 
-  // per-member ledger: what enters and leaves that member's own accounts, with a running total —
-  // a shared payment (e.g. the mortgage) debited from one partner's account is part of that partner's month
-  const ownerOf = (accountId: string) => meta?.accounts.find(a => a.id === accountId)?.ownerMemberId ?? SHARED_MEMBER;
-  const ledger = useMemo(() => {
-    let cumulative = 0;
-    return calendar
-      .map(e => ({ ...e, member: memberOf(e) }))
-      .filter(e => memberTab === 'all' || ownerOf(e.accountId) === memberTab)
-      .map(e => { cumulative += e.amount; return { ...e, cumulative }; });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [calendar, memberTab, meta]);
+  const ledger = calendar;
 
   const installmentMonths = useMemo(() => {
     const months = new Map<string, number>();
@@ -102,7 +87,7 @@ export default function Cashflow() {
 
       <div className="card">
         <Segmented className="mb-4" value={accountTab} onChange={setAccountTab}
-          options={[f.total, ...f.accounts].map(a => ({ value: a.accountId, label: a.displayName, icon: accountIcon(a.accountId === 'total' ? undefined : 'bank') }))} />
+          options={[f.total, ...f.accounts].map(a => ({ value: a.accountId, label: a.accountId === 'total' ? a.displayName : accountLabelWithLast4(a.accountId, a.displayName), icon: accountIcon(a.accountId === 'total' ? undefined : 'bank') }))} />
         {selected && (
           <>
             <div className="mb-3 grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
@@ -126,25 +111,9 @@ export default function Cashflow() {
       <div className="mt-4 grid gap-4 lg:grid-cols-5">
         <div className="card min-w-0 p-0 lg:col-span-3">
           <div className="px-4 pt-4 md:px-5"><SectionTitle icon={CalendarRange}>לוח תזרים — מה יורד ונכנס ומתי</SectionTitle></div>
-          <div className="px-4 pb-3 md:px-5">
-            <Segmented<'all' | number> value={memberTab} onChange={setMemberTab}
-              options={[{ value: 'all' as const, label: 'מאוחד', icon: Users }, ...(meta?.members ?? []).map(m => ({
-                value: m.id, label: <><MemberAvatar name={m.name} color={m.color} size={16} />{m.name}</>,
-              }))]} itemClassName="gap-1.5" />
-          </div>
-          {memberTab !== 'all' && (
-            <div className="animate-fade-in grid grid-cols-3 gap-2 px-4 pb-3 text-sm md:px-5">
-              <div><div className="label">נכנס</div><Money value={ledger.filter(e => e.amount > 0).reduce((s, e) => s + e.amount, 0)} className="font-semibold text-emerald-600" /></div>
-              <div><div className="label">יוצא</div><Money value={ledger.filter(e => e.amount < 0).reduce((s, e) => s + e.amount, 0)} className="font-semibold" /></div>
-              <div><div className="label">נטו בתקופה</div><Money value={ledger.reduce((s, e) => s + e.amount, 0)} className="font-semibold" colored /></div>
-            </div>
-          )}
           <div className="scroll-x border-t border-line"><table className="table">
-            <thead><tr><th>תאריך</th><th>מה</th><th>חשבון</th><th>של מי</th><th className="text-end">סכום</th>
-              <th className="text-end" title={memberTab === 'all' ? 'יתרת החשבון אחרי הפריט' : 'סכום מצטבר של הכנסות והוצאות של בן המשפחה'}>
-                {memberTab === 'all' ? 'יתרה אחרי' : 'מצטבר'}
-              </th>
-              {memberTab !== 'all' && <th className="text-end">יתרת החשבון</th>}
+            <thead><tr><th>תאריך</th><th>מה</th><th>כרטיס / חשבון</th><th className="text-end">סכום</th>
+              <th className="text-end" title="יתרת החשבון אחרי הפריט">יתרה אחרי</th>
             </tr></thead>
             <tbody>
               {ledger.map((e, i) => (
@@ -157,22 +126,15 @@ export default function Cashflow() {
                       : <div className="font-medium">{e.name}</div>}
                     <div className="text-[11px] text-muted-foreground">{SCHEDULED_KIND_LABELS[e.kind] ?? e.kind}{e.estimated ? ' · הערכה' : ''}</div>
                   </td>
-                  <td className="whitespace-nowrap text-xs text-muted-foreground">{accountName(e.accountId)}</td>
-                  <td><MemberBadge id={e.member} /></td>
+                  <td className="whitespace-nowrap text-xs text-muted-foreground">{accountName(e.cardAccountId ?? e.accountId)}</td>
                   <td className="whitespace-nowrap text-end"><Money value={e.amount} colored /></td>
-                  {memberTab === 'all'
-                    ? <td className="text-end"><Money value={e.balanceAfter} colored={e.balanceAfter < 0} /></td>
-                    : <>
-                      <td className="text-end font-medium"><Money value={e.cumulative} colored /></td>
-                      <td className="text-end text-xs text-muted-foreground"><Money value={e.balanceAfter} /></td>
-                    </>}
+                  <td className="text-end"><Money value={e.balanceAfter} colored={e.balanceAfter < 0} /></td>
                 </tr>
               ))}
-              {ledger.length === 0 && <tr><td colSpan={7} className="p-4 text-center text-sm text-muted-foreground">אין אירועים מתוכננים — הוסף הכנסות והוצאות קבועות בהגדרות</td></tr>}
+              {ledger.length === 0 && <tr><td colSpan={5} className="p-4 text-center text-sm text-muted-foreground">אין אירועים מתוכננים — הוסף הכנסות והוצאות קבועות בהגדרות</td></tr>}
             </tbody>
           </table></div>
           <p className="border-t border-line-soft px-4 py-3 text-xs leading-relaxed text-muted-foreground md:px-5">
-            {memberTab !== 'all' && <>מוצג כל מה שנכנס ויוצא מהחשבונות של {meta?.members.find(m => m.id === memberTab)?.name}, כולל תשלומים משותפים שיורדים מהם. </>}
             בנוסף מחושבות הוצאות שוטפות ישירות מהבנק (ביט, מזומן) של כ-<Money value={f.remaining.dynamic} /> עד סוף {monthName(f.period.key)}.
           </p>
         </div>
@@ -189,7 +151,7 @@ export default function Cashflow() {
                   <div className="mt-4 space-y-2.5 text-sm">
                     {mi.recurring.map(r => (
                       <div key={r.name + r.accountId} className="flex justify-between gap-2">
-                        <span className="truncate">{r.name} <span className="text-xs text-muted-foreground">· {r.received ? `נכנס ${day(r.date)} ✓` : `צפוי ${day(r.date)}`}</span> <MemberBadge id={r.memberId} /></span>
+                        <span className="truncate">{r.name} <span className="text-xs text-muted-foreground">· {r.received ? `נכנס ${day(r.date)} ✓` : `צפוי ${day(r.date)}`}</span></span>
                         <Money value={r.amount} className={r.received ? '' : 'text-muted-foreground'} />
                       </div>
                     ))}

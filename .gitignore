@@ -9,6 +9,7 @@ accounts.json
 .env.*
 !.env.example
 !.env.sample
+!.env.*.example
 
 # the database and its backups hold all your financial data
 *.db

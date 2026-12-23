@@ -11,6 +11,9 @@ export default defineConfig({
     host: '127.0.0.1',
     port: Number(process.env.WEB_PORT ?? 5180),
     strictPort: true,
-    proxy: { '/api': `http://127.0.0.1:${process.env.PORT ?? 4310}` },
+    proxy: {
+      '/api': `http://127.0.0.1:${process.env.PORT ?? 4310}`,
+      '/auth': `http://127.0.0.1:${process.env.PORT ?? 4310}`,
+    },
   },
 });

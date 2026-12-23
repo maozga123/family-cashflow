@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Circle, KeyRound, LoaderCircle, RefreshCw, X } from 'lucide-react';
-import { api, type ScrapeJob } from '../api';
+import { Check, Circle, Cloud, KeyRound, LoaderCircle, RefreshCw, X } from 'lucide-react';
+import { api, fetchAuthMe, type ScrapeJob, type SyncStatusRow } from '../api';
 import { Popover, PopoverContent, PopoverTrigger } from './kit/popover';
 import { cn } from '@/lib/utils';
 
@@ -29,6 +29,66 @@ const active = (s: ScrapeJob['status'] | undefined) => s === 'running' || s === 
 
 /** Header button that scrapes all banks from the UI, shows progress and asks for the bank's OTP code. */
 export function ScrapeButton() {
+  const { data: auth } = useQuery({ queryKey: ['auth-me'], queryFn: fetchAuthMe, staleTime: Infinity });
+  if (auth?.cloudMode) return <CloudSyncStatusButton />;
+  return <LocalScrapeButton />;
+}
+
+function CloudSyncStatusButton() {
+  const [open, setOpen] = useState(false);
+  const { data: rows } = useQuery({
+    queryKey: ['sync-status'],
+    queryFn: () => api.get<SyncStatusRow[]>('/sync-status'),
+    refetchInterval: 60_000,
+  });
+  const lastOk = rows?.map(r => r.lastSuccess).filter((v): v is string => Boolean(v)).sort().at(-1) ?? null;
+
+  return (
+    <div className="flex flex-col items-end gap-1">
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <button type="button" className="btn">
+            <Cloud className="h-4 w-4 text-primary" />
+            סטטוס סנכרון
+          </button>
+        </PopoverTrigger>
+        <PopoverContent align="end" sideOffset={8} className="w-80 max-w-[calc(100vw-1.5rem)] p-0" dir="rtl">
+          <div className="border-b px-4 py-3 text-sm font-semibold">סנכרון מהמחשב הביתי</div>
+          <ul className="divide-y text-sm">
+            {(!rows || rows.length === 0) && (
+              <li className="px-4 py-3 text-xs text-muted-foreground">טרם בוצע סנכרון מהמחשב הביתי.</li>
+            )}
+            {rows?.map(r => (
+              <li key={r.company} className="flex items-start gap-2.5 px-4 py-2.5">
+                <span className="mt-0.5 shrink-0">
+                  {r.success ? <Check className="h-4 w-4 text-emerald-600" /> : <X className="h-4 w-4 text-red-600" />}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex justify-between gap-2">
+                    <span>{companyName(r.company)}</span>
+                    <span className="text-xs text-muted-foreground">
+                      {r.lastSuccess ? ago(r.lastSuccess) : 'טרם הצליח'}
+                    </span>
+                  </div>
+                  {!r.success && r.errorMessage && (
+                    <div className="mt-0.5 line-clamp-2 text-xs text-red-600" dir="auto">{r.errorMessage}</div>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+          <div className="border-t bg-muted/40 px-4 py-3 text-xs leading-relaxed text-muted-foreground">
+            פרטי הבנק נשמרים רק במחשב הביתי. לעדכון ידני, הריצו במחשב הביתי:
+            <code className="mt-1.5 block rounded bg-background px-2 py-1 font-mono text-[11px] text-fg" dir="ltr">npm run sync</code>
+          </div>
+        </PopoverContent>
+      </Popover>
+      {lastOk && <span className="text-xs text-muted-foreground">סונכרן {ago(lastOk)}</span>}
+    </div>
+  );
+}
+
+function LocalScrapeButton() {
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const [code, setCode] = useState('');

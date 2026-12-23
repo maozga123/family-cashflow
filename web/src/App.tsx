@@ -3,10 +3,10 @@ import { Link, Navigate, NavLink, Route, Routes, useLocation } from 'react-route
 import { useQuery } from '@tanstack/react-query';
 import { motion } from 'motion/react';
 import {
-  ArrowLeftRight, ChartColumn, Bell, Briefcase, CalendarCheck, Home, Layers, LayoutDashboard, Lightbulb, Menu, PieChart,
+  ArrowLeftRight, ChartColumn, Bell, Briefcase, CalendarCheck, Home, Layers, LayoutDashboard, Lightbulb, LogOut, Menu, PieChart,
   ChartCandlestick, Settings2, ShieldCheck, Tags, TrendingUp, Umbrella, Wallet, X, type LucideIcon,
 } from 'lucide-react';
-import { api, type Alert } from './api';
+import { api, fetchAuthMe, logoutCloud, type Alert } from './api';
 import { useFilters, useMeta } from './state';
 import Dashboard from './pages/Dashboard';
 import Transactions from './pages/Transactions';
@@ -24,13 +24,12 @@ import Trends from './pages/Trends';
 import Insurance from './pages/Insurance';
 import Pension from './pages/Pension';
 import Investments from './pages/Investments';
-import { Picker, Segmented } from './components/ui';
+import { Picker } from './components/ui';
 import { AgentChat } from './components/AgentChat';
 import { desktop, useDesktopNavigation } from './desktop';
 import { MasterPasswordDialog } from './components/MasterPassword';
 import Welcome from './pages/Welcome';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/kit/tooltip';
-import { MemberAvatar } from '@/lib/visuals';
 import { cn } from '@/lib/utils';
 
 const NAV: { to: string; label: string; icon: LucideIcon }[] = [
@@ -52,6 +51,13 @@ const NAV: { to: string; label: string; icon: LucideIcon }[] = [
   { to: '/settings', label: 'הגדרות', icon: Settings2 },
 ];
 
+const MOBILE_TABS: { to: string; label: string; icon: LucideIcon }[] = [
+  { to: '/', label: 'סקירה', icon: LayoutDashboard },
+  { to: '/cashflow', label: 'תזרים', icon: TrendingUp },
+  { to: '/transactions', label: 'תנועות', icon: ArrowLeftRight },
+  { to: '/budgets', label: 'תקציב', icon: PieChart },
+];
+
 function useMediaQuery(query: string): boolean {
   return useSyncExternalStore(
     cb => { const m = window.matchMedia(query); m.addEventListener('change', cb); return () => m.removeEventListener('change', cb); },
@@ -63,15 +69,11 @@ function useMediaQuery(query: string): boolean {
 function FilterBar() {
   const { filters, setFilters } = useFilters();
   const { data: meta } = useMeta();
-  if (!meta) return <div className="h-9" aria-hidden />;
+  if (!meta) return null;
+  const hasFilters = meta.businesses.length > 0 || meta.tags.length > 0 || filters.tagIds.length > 0;
+  if (!hasFilters) return null;
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <Segmented value={filters.memberId} onChange={memberId => setFilters({ ...filters, memberId })}
-        className="max-md:flex max-md:w-full max-md:flex-nowrap max-md:[&>*]:flex-1 max-md:[&>*]:px-2"
-        options={[
-          { value: undefined as number | undefined, label: 'כל הבית' },
-          ...meta.members.map(m => ({ value: m.id as number | undefined, label: <><MemberAvatar name={m.name} color={m.color} size={18} />{m.name}</> })),
-        ]} />
       {meta.businesses.length > 0 && (
         <Picker className="input w-auto min-w-36 max-md:min-w-0 max-md:flex-1" aria-label="עסק"
           value={filters.businessId != null ? String(filters.businessId) : ''}
@@ -132,6 +134,7 @@ export default function App() {
   const menuButton = useRef<HTMLButtonElement>(null);
   const drawer = useRef<HTMLElement>(null);
   const { data: alerts } = useQuery({ queryKey: ['alerts', 'open'], queryFn: () => api.get<Alert[]>('/alerts') });
+  const { data: auth } = useQuery({ queryKey: ['auth-me'], queryFn: fetchAuthMe, staleTime: Infinity });
   const unseen = alerts?.filter(a => !a.seenAt).length ?? 0;
   const drawerMode = !isTabletUp;
   const current = NAV.find(n => (n.to === '/' ? pathname === '/' : pathname.startsWith(n.to)));
@@ -245,14 +248,30 @@ export default function App() {
             <div className="hidden min-w-0 flex-1 md:block"><FilterBar /></div>
             <div className="ms-auto flex shrink-0 items-center gap-1">
               <MasterPasswordDialog />
-              <AgentChat />
+              {!auth?.cloudMode && <AgentChat />}
               <AlertsBell unseen={unseen} />
+              {auth?.cloudMode && auth.user && (
+                <div className="ms-1 flex items-center gap-1.5 rounded-full border border-line-soft bg-muted/50 py-0.5 pe-1 ps-2">
+                  {auth.user.picture ? (
+                    <img src={auth.user.picture} alt={auth.user.name} className="h-6 w-6 rounded-full object-cover" referrerPolicy="no-referrer" />
+                  ) : (
+                    <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary/15 text-xs font-bold text-primary">
+                      {auth.user.name.slice(0, 1)}
+                    </span>
+                  )}
+                  <span className="hidden max-w-28 truncate text-xs font-medium sm:inline">{auth.user.name}</span>
+                  <button type="button" onClick={() => void logoutCloud()} aria-label="התנתקות" title={`התנתק (${auth.user.email})`}
+                    className="btn-ghost btn-icon h-7 w-7 text-fg-muted hover:text-rose-600">
+                    <LogOut className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         </header>
-        <div className="border-b bg-background/60 px-4 py-3 sm:px-6 md:hidden"><FilterBar /></div>
+        <div className="border-b bg-background/60 px-4 py-3 empty:hidden sm:px-6 md:hidden"><FilterBar /></div>
 
-        <main className="mx-auto w-full max-w-[92rem] px-4 pb-16 pt-5 sm:px-6 md:pt-7 lg:px-8 lg:pt-8">
+        <main className="mx-auto w-full max-w-[92rem] px-4 pb-24 pt-5 sm:px-6 md:pb-16 md:pt-7 lg:px-8 lg:pt-8">
           {/* CSS entry (backwards fill) leaves no transform behind, so fixed children stay viewport-relative */}
           <div key={pathname} className="animate-page-in">
             {needsOnboarding && pathname !== '/welcome' && <Navigate to="/welcome" replace />}
@@ -277,6 +296,30 @@ export default function App() {
             </Routes>
           </div>
         </main>
+
+        {/* Mobile bottom tab bar for fast thumb navigation (RiseUp / native app feel) */}
+        <nav aria-label="ניווט מהיר" className="fixed inset-x-0 bottom-0 z-30 border-t bg-background/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden">
+          <div className="grid h-15 grid-cols-5 items-center px-1">
+            {MOBILE_TABS.map(tab => {
+              const Icon = tab.icon;
+              return (
+                <NavLink key={tab.to} to={tab.to} end={tab.to === '/'}
+                  className={({ isActive }) => cn(
+                    'flex flex-col items-center justify-center gap-0.5 rounded-lg py-1.5 text-[11px] font-medium transition-colors',
+                    isActive ? 'text-primary font-semibold' : 'text-muted-foreground hover:text-fg',
+                  )}>
+                  <Icon className="h-5 w-5" />
+                  <span>{tab.label}</span>
+                </NavLink>
+              );
+            })}
+            <button type="button" onClick={() => setNavOpen(true)}
+              className="flex flex-col items-center justify-center gap-0.5 rounded-lg py-1.5 text-[11px] font-medium text-muted-foreground transition-colors hover:text-fg">
+              <Menu className="h-5 w-5" />
+              <span>עוד</span>
+            </button>
+          </div>
+        </nav>
       </div>
     </div>
   );

@@ -11,7 +11,9 @@
   "scripts": {
     "postinstall": "npm --prefix web install",
     "scrape": "tsx src/index.ts",
+    "sync": "tsx src/sync.ts",
     "start": "tsx src/index.ts",
+    "start:cloud": "tsx src/server/index.ts",
     "dev": "concurrently -n api,web -c blue,green \"npm run server\" \"npm --prefix web run dev\"",
     "server": "tsx watch src/server/index.ts",
     "web": "npm --prefix web run dev",

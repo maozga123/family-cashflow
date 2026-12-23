@@ -14,21 +14,34 @@ import { mobileRoutes } from './mobile.js';
 
 import { localOnly, serveWeb } from './web.js';
 import { emitAppEvent } from './appEvents.js';
+import { loadCloudConfigFromEnv, registerCloudAuth, registerLocalAuthMeta, type CloudAuthConfig } from './cloudAuth.js';
+import { syncRoutes } from './routes/sync.js';
 
-// Local-only: this API exposes the household's full financial data and has no login
-const HOST = '127.0.0.1';
+// Local-only by default; CLOUD_MODE=1 binds 0.0.0.0 behind mandatory Google OAuth + email allowlist
+const DEFAULT_HOST = '127.0.0.1';
 
 export interface ServerOptions {
   /** default PORT ?? 4310; 0 = any free port */
   port?: number;
-  /** also serve the built web UI (web/dist) from this port — the desktop app has no Vite */
+  /** also serve the built web UI (web/dist) from this port — the desktop app and cloud server have no Vite */
   webDist?: string;
+  /** enable cloud mode with Google OAuth + allowed-emails wall (defaults to CLOUD_MODE=1 env config) */
+  cloudAuth?: CloudAuthConfig | null;
 }
 
-export function buildApp(db: DB, opts: Pick<ServerOptions, 'webDist'> = {}): FastifyInstance {
-  const app = Fastify({ logger: { level: process.env.LOG_LEVEL ?? 'warn' } });
-  localOnly(app);
-  mobileRoutes(app, opts.webDist);
+export function buildApp(db: DB, opts: Pick<ServerOptions, 'webDist' | 'cloudAuth'> = {}): FastifyInstance {
+  const cloudAuth = opts.cloudAuth !== undefined ? opts.cloudAuth : loadCloudConfigFromEnv();
+  const app = Fastify({
+    logger: { level: process.env.LOG_LEVEL ?? 'warn' },
+    trustProxy: Boolean(cloudAuth || process.env.TRUST_PROXY === '1'),
+  });
+  if (cloudAuth) {
+    registerCloudAuth(app, cloudAuth);
+  } else {
+    localOnly(app);
+    registerLocalAuthMeta(app);
+    mobileRoutes(app, opts.webDist);
+  }
 
   registerCrud(app, db, { table: 'members', path: 'members', columns: ['name', 'color'], allowDelete: false });
   registerCrud(app, db, {
@@ -98,6 +111,7 @@ export function buildApp(db: DB, opts: Pick<ServerOptions, 'webDist'> = {}): Fas
   insuranceRoutes(app, db);
   pensionRoutes(app, db);
   investmentRoutes(app, db);
+  syncRoutes(app, db);
 
   app.setErrorHandler((err: Error & { statusCode?: number }, _req, reply) => {
     app.log.error(err);
@@ -108,10 +122,13 @@ export function buildApp(db: DB, opts: Pick<ServerOptions, 'webDist'> = {}): Fas
   return app;
 }
 
-/** Start the API (and, with webDist, the UI) on 127.0.0.1. Resolves with the app and the port it listens on. */
-export async function startServer(opts: ServerOptions = {}): Promise<{ app: FastifyInstance; port: number }> {
-  const app = buildApp(getDb(), opts);
-  await app.listen({ host: HOST, port: opts.port ?? Number(process.env.PORT ?? 4310) });
+/** Start the API (and, with webDist, the UI). Binds 127.0.0.1 locally, or 0.0.0.0 in CLOUD_MODE=1. */
+export async function startServer(opts: ServerOptions = {}): Promise<{ app: FastifyInstance; port: number; host: string; cloudMode: boolean }> {
+  const cloudAuth = opts.cloudAuth !== undefined ? opts.cloudAuth : loadCloudConfigFromEnv();
+  const webDist = opts.webDist ?? (cloudAuth ? 'web/dist' : undefined);
+  const host = cloudAuth ? (process.env.HOST || '0.0.0.0') : DEFAULT_HOST;
+  const app = buildApp(getDb(), { webDist, cloudAuth });
+  await app.listen({ host, port: opts.port ?? Number(process.env.PORT ?? 4310) });
   const address = app.server.address();
-  return { app, port: typeof address === 'object' && address ? address.port : Number(opts.port) };
+  return { app, port: typeof address === 'object' && address ? address.port : Number(opts.port), host, cloudMode: Boolean(cloudAuth) };
 }

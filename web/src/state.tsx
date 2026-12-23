@@ -1,6 +1,7 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api, type Meta } from './api';
+import { accountLabelWithLast4 } from './format';
 
 export interface Filters {
   memberId?: number;
@@ -48,7 +49,7 @@ export function useLookups() {
     return {
       meta: data,
       member: (id: number | null | undefined) => (id == null ? undefined : members.get(id)),
-      accountName: (id: string | null | undefined) => (id ? accounts.get(id)?.displayName ?? id : '—'),
+      accountName: (id: string | null | undefined) => (id ? accountLabelWithLast4(id, accounts.get(id)?.displayName) : '—'),
       category: (id: number | null | undefined) => (id == null ? undefined : categories.get(id)),
       business: (id: number | null | undefined) => (id == null ? undefined : businesses.get(id)),
       tag: (id: number) => tags.get(id),

@@ -39,11 +39,11 @@ function seedDemo(db: DB): void {
   db.prepare(`UPDATE members SET name = 'יואב' WHERE id = 2`).run();
 
   const account = db.prepare(`INSERT INTO accounts (id, company, kind, display_name, owner_member_id, billing_bank_account_id) VALUES (?, ?, ?, ?, ?, ?)`);
-  const BANK_A = 'hapoalim:12-345-000001', BANK_B = 'leumi:10-800-000002', CARD_A = 'isracard:0001', CARD_B = 'max:0002';
-  account.run(BANK_A, 'hapoalim', 'bank', 'עו"ש דנה', 1, null);
-  account.run(BANK_B, 'leumi', 'bank', 'עו"ש יואב', 2, null);
-  account.run(CARD_A, 'isracard', 'card', 'ישראכרט דנה', 1, BANK_A);
-  account.run(CARD_B, 'max', 'card', 'מקס יואב', 2, BANK_B);
+  const BANK_A = 'hapoalim:12-345-004821', BANK_B = 'leumi:10-800-009314', CARD_A = 'isracard:6703', CARD_B = 'max:2195';
+  account.run(BANK_A, 'hapoalim', 'bank', 'עו"ש הפועלים ···4821', 3, null);
+  account.run(BANK_B, 'leumi', 'bank', 'עו"ש לאומי ···9314', 3, null);
+  account.run(CARD_A, 'isracard', 'card', 'ישראכרט ···6703', 3, BANK_A);
+  account.run(CARD_B, 'max', 'card', 'מקס ···2195', 3, BANK_B);
 
   // five months back, plus the current one so far
   const months: string[] = [];

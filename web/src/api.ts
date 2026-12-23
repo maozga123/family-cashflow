@@ -135,6 +135,37 @@ export interface Rule {
   setBusinessId: number | null; setBusinessSharePct: number | null; setMemberId: number | null; setKind: string | null; setTagIds: string | null;
 }
 
+export interface AuthMe {
+  cloudMode: boolean;
+  user: { email: string; name: string; picture?: string } | null;
+}
+
+export interface SyncStatusRow {
+  company: string;
+  startedAt: string;
+  finishedAt: string | null;
+  success: number;
+  errorType: string | null;
+  errorMessage: string | null;
+  newTransactions: number;
+  lastSuccess: string | null;
+}
+
+export async function fetchAuthMe(): Promise<AuthMe> {
+  try {
+    const res = await fetch('/auth/me');
+    if (!res.ok) return { cloudMode: false, user: null };
+    return (await res.json()) as AuthMe;
+  } catch {
+    return { cloudMode: false, user: null };
+  }
+}
+
+export async function logoutCloud(): Promise<void> {
+  await fetch('/auth/logout', { method: 'POST' });
+  window.location.href = '/login';
+}
+
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(`/api${path}`, {
     method,
@@ -143,6 +174,9 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({ error: res.statusText }));
+    if (res.status === 401 && err.error === 'נדרשת התחברות' && window.location.pathname !== '/login') {
+      window.location.href = '/login';
+    }
     throw new Error(err.error ?? res.statusText);
   }
   return res.json() as Promise<T>;

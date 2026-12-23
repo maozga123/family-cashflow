@@ -34,3 +34,20 @@ export const ASSET_TYPE_LABELS: Record<string, string> = {
 };
 
 export const todayIso = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem' }).format(new Date());
+
+/** Extracts the last 4 digits from an accountId like "isracard:6703" or "hapoalim:12-345-004821". */
+export function accountLast4(accountId: string | null | undefined): string | null {
+  if (!accountId || accountId.startsWith('manual:')) return null;
+  const raw = accountId.includes(':') ? accountId.slice(accountId.indexOf(':') + 1) : accountId;
+  const digits = raw.replace(/\D/g, '');
+  if (!digits) return null;
+  return digits.length >= 4 ? digits.slice(-4) : digits;
+}
+
+/** Formats an account/card display name so the last 4 digits are always clearly shown. */
+export function accountLabelWithLast4(accountId: string | null | undefined, displayName: string | null | undefined): string {
+  const name = displayName || accountId || '—';
+  const last4 = accountLast4(accountId);
+  if (!last4 || name.includes(last4)) return name;
+  return `${name} ···${last4}`;
+}

@@ -1,0 +1,38 @@
+# Fly.io deployment config (24/7 cloud server + persistent SQLite volume)
+# Change `app` to your own unique app name before running `fly launch --no-deploy` / `fly deploy`.
+app = "family-cashflow-app"
+primary_region = "fra"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  CLOUD_MODE = "1"
+  HOST = "0.0.0.0"
+  PORT = "4310"
+  HOUSEHOLD_WEB_DIST = "/app/web/dist"
+  HOUSEHOLD_HOME = "/data"
+  BANK_DB = "/data/bank.db"
+
+[mounts]
+  source = "familycfo_data"
+  destination = "/data"
+
+[http_service]
+  internal_port = 4310
+  force_https = true
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "15s"
+    method = "GET"
+    path = "/healthz"
+
+[[vm]]
+  memory = "512mb"
+  cpu_kind = "shared"
+  cpus = 1

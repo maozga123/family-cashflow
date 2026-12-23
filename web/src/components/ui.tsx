@@ -5,7 +5,7 @@ import { animate, motion, useInView, useReducedMotion } from 'motion/react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, Check, ChevronsUpDown, Plus, TrendingDown, TrendingUp, X } from 'lucide-react';
 import { api, type Tag } from '../api';
-import { money } from '../format';
+import { accountLabelWithLast4, money } from '../format';
 import { useLookups } from '../state';
 import { cn } from '@/lib/utils';
 import { accountIcon, categoryIcon, MemberAvatar } from '@/lib/visuals';
@@ -437,7 +437,7 @@ export function AccountSelect({ value, onChange, kind, emptyLabel = 'בחר חש
     { value: '', label: emptyLabel },
     ...(meta?.accounts ?? []).filter(a => !kind || a.kind === kind).map(a => {
       const Icon = accountIcon(a.kind);
-      return { value: a.id, label: a.displayName ?? a.id, keywords: [a.id, a.company], group: kind ? undefined : a.kind === 'bank' ? 'חשבונות בנק' : 'כרטיסים', icon: <Icon /> };
+      return { value: a.id, label: accountLabelWithLast4(a.id, a.displayName), keywords: [a.id, a.company], group: kind ? undefined : a.kind === 'bank' ? 'חשבונות בנק' : 'כרטיסים', icon: <Icon /> };
     }),
   ];
   return <Picker className={className} value={value ?? ''} onChange={onChange} options={options} placeholder={emptyLabel} searchPlaceholder="חיפוש חשבון…" />;
